@@ -1,13 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Message } from './Message';
-import { MessageInput } from './MessageInput';
-
-export interface ChatMessage {
-  id: string;
-  content: string;
-  role: 'user' | 'assistant';
-  timestamp: Date;
-}
+import { useState, useRef, useEffect } from 'react';
+import { Message } from './Message.tsx';
+import { MessageInput } from './MessageInput.tsx';
+import type { ChatMessage } from '../types/chat';
 
 export function ChatInterface() {
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -42,18 +36,53 @@ export function ChatInterface() {
     setMessages(prev => [...prev, userMessage]);
     setIsTyping(true);
 
-    // Simulate AI response
-    setTimeout(() => {
+    try {
+      // Prepare conversation history for the API
+      const conversationHistory = messages.map(msg => ({
+        role: msg.role,
+        content: msg.content
+      }));
+
+      // Call the backend API
+      const response = await fetch('http://localhost:8000/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          message: content.trim(),
+          conversation_history: conversationHistory
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
       const assistantMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),
-        content: `I received your message: "${content}". This is a simulated response. In a real implementation, this would connect to your AI backend.`,
+        content: data.response,
         role: 'assistant',
         timestamp: new Date()
       };
       
       setMessages(prev => [...prev, assistantMessage]);
+    } catch (error) {
+      console.error('Error sending message:', error);
+      
+      const errorMessage: ChatMessage = {
+        id: (Date.now() + 1).toString(),
+        content: 'Sorry, I encountered an error while processing your request. Please make sure the backend is running and try again.',
+        role: 'assistant',
+        timestamp: new Date()
+      };
+      
+      setMessages(prev => [...prev, errorMessage]);
+    } finally {
       setIsTyping(false);
-    }, 1000 + Math.random() * 2000); // Random delay between 1-3 seconds
+    }
   };
 
   const handleClearChat = () => {
